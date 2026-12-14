@@ -14,7 +14,7 @@ namespace Studio.Portal.SampleApp;
 /// Aplicación de referencia independiente: muestra cómo un producto (Forms, BI…) entra por SSO con el portal
 /// (BFF con Authorization Code + PKCE) y cómo su API valida tokens del portal con su propia audiencia.
 /// </summary>
-public static class SampleProgram
+public class SampleProgram
 {
     public static void Main(string[] args) => Build(args).Run();
 

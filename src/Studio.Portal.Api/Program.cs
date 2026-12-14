@@ -94,7 +94,9 @@ app.MapAdminEndpoints();
 app.MapPlatformEndpoints();
 app.MapPublicationApi();
 app.MapOidcEndpoints();
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+// Solo con el simulador de Workflow registrado (nunca en producción).
+if ((app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+    && app.Services.GetService<Studio.Portal.Infrastructure.Integration.WorkflowSimulator>() is not null)
 {
     app.MapDevEndpoints();
 }

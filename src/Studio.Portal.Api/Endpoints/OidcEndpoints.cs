@@ -92,7 +92,9 @@ public static class OidcEndpoints
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == userId, ct);
             var tenant = await db.Tenants.AsNoTracking().SingleOrDefaultAsync(x => x.Key == principal.GetClaim(TenantClaim), ct);
             if (portalSession is null || !portalSession.IsActive(time.GetUtcNow()) || user is null || user.Status != UserStatus.Active
-                || user.SecurityStamp != portalSession.UserSecurityStamp || tenant is null)
+                || user.SecurityStamp != portalSession.UserSecurityStamp || tenant is null || tenant.Status != TenantStatus.Active
+                // Al cambiar de organización la sesión deja de respaldar tokens emitidos para la anterior.
+                || portalSession.ActiveTenantId != tenant.Id)
                 return Forbid(Errors.InvalidGrant, "La sesión ya no es válida.");
             var clientId = request.ClientId;
             var binding = await db.ServiceClients.AsNoTracking().SingleOrDefaultAsync(x => x.ClientId == clientId, ct);

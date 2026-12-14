@@ -8,4 +8,8 @@
     <Project Path="src/Studio.Portal.Domain/Studio.Portal.Domain.csproj" />
     <Project Path="src/Studio.Portal.Infrastructure/Studio.Portal.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Studio.Portal.IntegrationTests/Studio.Portal.IntegrationTests.csproj" />
+    <Project Path="tests/Studio.Portal.UnitTests/Studio.Portal.UnitTests.csproj" />
+  </Folder>
 </Solution>
