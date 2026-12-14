@@ -22,7 +22,6 @@ function totp(secret, offset=0) { const step = Math.floor(Date.now()/30000)+offs
     await ip.fill('input[name=password]', PASS);
     await ip.click('button[type=submit]');
     await ip.locator('.alert').first().waitFor(); console.log(email, tenant, '→', await ip.locator('.alert').first().textContent());
-    console.log('url tras leer token:', ip.url());
     await ip.close();
   }
   await page.goto(base + '/login');

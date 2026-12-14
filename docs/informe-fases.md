@@ -1,0 +1,17 @@
+# Informe por fase
+
+Fecha: 2026-12-14. Ambiente de verificación: contenedor Linux con .NET SDK 10.0.116, Node 22, PostgreSQL 16 y Chromium (Playwright). No se desplegó en ningún ambiente productivo.
+
+| Fase | Construido | Compila | Pruebas | Pendiente |
+|---|---|---|---|---|
+| 1. Diagnóstico | Revisión de SAC, Forms, BRM, IA, BI y Workflow en modo lectura; tabla de reutilización; ADRs; modelo de amenazas | — | — | — |
+| 2. Núcleo de identidad y acceso | Solución .NET 10 en capas; migraciones (`InitialPortal`, `AuditAppendOnly`); dos tenants ficticios; login local; MFA TOTP con códigos de recuperación; bloqueo; recuperación de un uso; invitaciones; primer administrador por token de un uso; RBAC con alcance; política versionada; auditoría encadenada | Sí, sin advertencias (`TreatWarningsAsErrors`) | Unitarias 31/31; integración: bloqueo, recuperación, MFA, revocación, suspensión, política, CSRF, aislamiento, último administrador, auditoría | Cierre de sesiones de un usuario por el administrador; restablecimiento de MFA asistido; servicio de depuración por retención de auditoría |
+| 3. Federación y SSO | OpenIddict (código + PKCE, refresh, client_credentials, introspección, revocación); audiencias por producto; revalidación en cada canje; federación OIDC/Entra/AD FS/Google/Microsoft con prueba previa, activación, exigencia y reversión; app de referencia (BFF + API) y segunda audiencia | Sí | Integración: SSO a dos aplicaciones, rechazo de token de otra audiencia, Ana en dos tenants, identidad social sin herencia de cuenta | SAML 2.0 y Negotiate (adaptadores separados); back-channel logout |
+| 4. Catálogo, publicaciones y tareas | Productos con estado de seguridad, destinos HTTPS con sonda anti-SSRF, herramientas, aplicaciones, publicaciones idempotentes y versionadas con retiro y reversión, OpenAPI; inicio con favoritas y recientes; bandeja de Workflow con simulador de desarrollo | Sí | Integración: registro duplicado, conflicto de versión, producto ajeno, cambio de versión conserva favoritos, retiro, URL resuelta en servidor, Workflow caído, tarea reasignada | Studio Workflow real (no existe); cambios en Forms/BRM/IA/BI para validar tokens del portal (ver `integraciones.md`) |
+| 5. Cliente, pruebas y documentación | Cliente Angular 22 con el estilo de SAC (acceso, organización, MFA, inicio, tareas, herramientas, perfil, administración y plataforma); prueba de humo E2E; documentación | Sí (`ng build`) | Angular 5/5; E2E: invitaciones, login, selector de organización, cambio de tenant sin datos residuales, usuario final sin administración, inscripción MFA, miembros, centro de seguridad, vista móvil, sin errores de consola/CSP | Pruebas de accesibilidad automatizadas; pentest externo; pendientes ASVS listados en `asvs.md` |
+
+## Hallazgos durante la construcción
+
+- La prueba E2E detectó que, al cambiar de organización, la página de inicio seguía mostrando las aplicaciones de la organización anterior (sin acceso real, porque el servidor las rechazaba). Se corrigió con una recarga completa al cambiar de organización.
+- Las pruebas de integración mostraron que un refresh token emitido para el tenant anterior seguía canjeándose tras cambiar de organización. Ahora el canje exige que la sesión siga en el mismo tenant y que el tenant esté activo.
+- SAC versiona una credencial de base de datos en su `appsettings.json`; se recomienda rotarla (no se copió ni se usa).

@@ -44,7 +44,9 @@ public class SampleProgram
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true, ValidateAudience = true, ValidateLifetime = true, ValidateIssuerSigningKey = true,
-                ClockSkew = TimeSpan.FromSeconds(30), NameClaimType = "name"
+                ClockSkew = TimeSpan.FromSeconds(30), NameClaimType = "name",
+                // Solo el algoritmo que emite el portal (ASVS V9.1.2).
+                ValidAlgorithms = [SecurityAlgorithms.RsaSha256]
             };
         });
         auth.AddCookie(options =>
