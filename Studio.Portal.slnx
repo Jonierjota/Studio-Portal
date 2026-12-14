@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Studio.Portal.SampleApp/Studio.Portal.SampleApp.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Studio.Portal.Api/Studio.Portal.Api.csproj" />
+    <Project Path="src/Studio.Portal.Application/Studio.Portal.Application.csproj" />
+    <Project Path="src/Studio.Portal.Domain/Studio.Portal.Domain.csproj" />
+    <Project Path="src/Studio.Portal.Infrastructure/Studio.Portal.Infrastructure.csproj" />
+  </Folder>
+</Solution>

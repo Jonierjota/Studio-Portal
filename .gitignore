@@ -1,0 +1,17 @@
+bin/
+obj/
+node_modules/
+.angular/
+dist/
+*.user
+.vs/
+.vscode/*.log
+.DS_Store
+# Secretos y llaves locales: nunca al repositorio
+.portal-data/
+*.pfx
+*.pem
+appsettings.*.local.json
+.env
+src/Studio.Portal.Api/wwwroot/
+TestResults/

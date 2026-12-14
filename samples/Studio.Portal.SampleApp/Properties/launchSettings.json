@@ -1,0 +1,28 @@
+{
+  "profiles": {
+    "forms": {
+      "commandName": "Project",
+      "applicationUrl": "https://localhost:7101",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "App__Name": "Referencia Studio Forms",
+        "Api__Audience": "studio-forms-api",
+        "Api__RequiredPermission": "forms.submit",
+        "Oidc__ClientId": "ref-forms",
+        "Oidc__Scope": "forms.api"
+      }
+    },
+    "bi": {
+      "commandName": "Project",
+      "applicationUrl": "https://localhost:7102",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "App__Name": "Referencia Studio BI",
+        "Api__Audience": "studio-bi-api",
+        "Api__RequiredPermission": "bi.view",
+        "Oidc__ClientId": "ref-bi",
+        "Oidc__Scope": "bi.api"
+      }
+    }
+  }
+}
