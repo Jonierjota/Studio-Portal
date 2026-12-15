@@ -1,0 +1,14 @@
+{
+  "/api": {
+    "target": "https://localhost:5443",
+    "secure": false
+  },
+  "/connect": {
+    "target": "https://localhost:5443",
+    "secure": false
+  },
+  "/.well-known": {
+    "target": "https://localhost:5443",
+    "secure": false
+  }
+}

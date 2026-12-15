@@ -14,7 +14,7 @@ namespace Studio.Portal.SampleApp;
 /// Aplicación de referencia independiente: muestra cómo un producto (Forms, BI…) entra por SSO con el portal
 /// (BFF con Authorization Code + PKCE) y cómo su API valida tokens del portal con su propia audiencia.
 /// </summary>
-public static class SampleProgram
+public class SampleProgram
 {
     public static void Main(string[] args) => Build(args).Run();
 
@@ -44,7 +44,9 @@ public static class SampleProgram
             options.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = true, ValidateAudience = true, ValidateLifetime = true, ValidateIssuerSigningKey = true,
-                ClockSkew = TimeSpan.FromSeconds(30), NameClaimType = "name"
+                ClockSkew = TimeSpan.FromSeconds(30), NameClaimType = "name",
+                // Solo el algoritmo que emite el portal (ASVS V9.1.2).
+                ValidAlgorithms = [SecurityAlgorithms.RsaSha256]
             };
         });
         auth.AddCookie(options =>
