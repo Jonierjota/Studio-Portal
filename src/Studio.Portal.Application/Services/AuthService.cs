@@ -257,7 +257,10 @@ public sealed class AuthService(
             $"Recibimos una solicitud para restablecer tu contraseña. El enlace vence en {policy.RecoveryTokenMinutes} minutos y sirve una sola vez:\n\n{link}\n\nSi no la solicitaste, ignora este mensaje."), cancellationToken);
     }
 
-    public async Task CompleteRecoveryAsync(string token, string newPassword, CancellationToken cancellationToken)
+    public Task CompleteRecoveryAsync(string token, string newPassword, CancellationToken cancellationToken) =>
+        InTokenTransactionAsync(async () => { await CompleteRecoveryCoreAsync(token, newPassword, cancellationToken); return true; }, cancellationToken);
+
+    private async Task CompleteRecoveryCoreAsync(string token, string newPassword, CancellationToken cancellationToken)
     {
         var record = await ConsumeAsync(token, OneTimeTokenPurpose.PasswordReset, cancellationToken)
             ?? throw new AppException(400, "INVALID_TOKEN", "El enlace no es válido o ya venció. Solicita uno nuevo.");
@@ -283,7 +286,10 @@ public sealed class AuthService(
         await email.SendAsync(new EmailMessage(context.User.Email, "Tu contraseña cambió", "La contraseña de tu cuenta de Studio Portal cambió. Si no fuiste tú, contacta a tu administrador."), cancellationToken);
     }
 
-    public async Task<PortalUser> AcceptInvitationAsync(string token, string? displayName, string password, CancellationToken cancellationToken)
+    public Task<PortalUser> AcceptInvitationAsync(string token, string? displayName, string password, CancellationToken cancellationToken) =>
+        InTokenTransactionAsync(() => AcceptInvitationCoreAsync(token, displayName, password, cancellationToken), cancellationToken);
+
+    private async Task<PortalUser> AcceptInvitationCoreAsync(string token, string? displayName, string password, CancellationToken cancellationToken)
     {
         var record = await ConsumeAsync(token, OneTimeTokenPurpose.Invitation, cancellationToken)
             ?? throw new AppException(400, "INVALID_TOKEN", "La invitación no es válida o ya venció.");
@@ -303,7 +309,10 @@ public sealed class AuthService(
     }
 
     /// <summary>Crea el primer administrador de plataforma con un token de instalación de un solo uso.</summary>
-    public async Task<PortalUser> CompleteBootstrapAsync(string token, string emailInput, string displayName, string password, CancellationToken cancellationToken)
+    public Task<PortalUser> CompleteBootstrapAsync(string token, string emailInput, string displayName, string password, CancellationToken cancellationToken) =>
+        InTokenTransactionAsync(() => CompleteBootstrapCoreAsync(token, emailInput, displayName, password, cancellationToken), cancellationToken);
+
+    private async Task<PortalUser> CompleteBootstrapCoreAsync(string token, string emailInput, string displayName, string password, CancellationToken cancellationToken)
     {
         if (await db.PlatformRoles.AnyAsync(x => x.Role == PlatformRole.PlatformAdmin, cancellationToken))
             throw new AppException(409, "ALREADY_BOOTSTRAPPED", "La plataforma ya tiene un administrador.");
@@ -447,6 +456,29 @@ public sealed class AuthService(
         catch (AppException)
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Consumir un token y aplicar el cambio deben ser atómicos: si la validación posterior falla (p. ej. la contraseña no cumple
+    /// la política), el token no debe quedar quemado y el usuario puede corregir y reintentar.
+    /// </summary>
+    private async Task<T> InTokenTransactionAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        var database = ((DbContext)db).Database;
+        if (database.CurrentTransaction is not null) return await action();
+        await using var transaction = await database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var result = await action();
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            ((DbContext)db).ChangeTracker.Clear();
+            throw;
         }
     }
 
