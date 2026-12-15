@@ -18,7 +18,7 @@ import { SessionStore } from '../core/session';
         <a routerLink="/herramientas" routerLinkActive="active" (click)="menuOpen.set(false)">Herramientas</a>
         @if (store.isTenantAdmin()) {
           <span class="section">Administración</span>
-          @if (store.has('portal.users.manage')) { <a routerLink="/admin/miembros" routerLinkActive="active">Miembros</a> }
+          @if (store.has('portal.users.manage')) { <a routerLink="/admin/miembros" routerLinkActive="active">Usuarios</a> }
           @if (store.has('portal.roles.manage')) { <a routerLink="/admin/roles" routerLinkActive="active">Roles y permisos</a> }
           @if (store.has('portal.publications.manage')) { <a routerLink="/admin/publicaciones" routerLinkActive="active">Publicaciones</a> }
           @if (store.has('portal.security.manage')) { <a routerLink="/admin/seguridad" routerLinkActive="active">Centro de seguridad</a> }

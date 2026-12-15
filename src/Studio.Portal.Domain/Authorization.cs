@@ -33,6 +33,8 @@ public sealed class RolePermission
     public required string PermissionCode { get; set; }
 }
 
+/// <summary>Se serializa como texto ("Tenant", "Application"…), igual que lo envía el cliente.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<ScopeType>))]
 public enum ScopeType { Tenant = 1, Environment = 2, Application = 3, Project = 4, Resource = 5 }
 
 /// <summary>Asignación de un rol a una membresía o a un grupo, con alcance.</summary>
