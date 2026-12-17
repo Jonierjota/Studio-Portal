@@ -14,6 +14,8 @@ public sealed record InviteInput(string Email, string? DisplayName, string[]? Ro
 
 public sealed record InvitationResult(Guid MembershipId, Guid UserId, bool EmailSent);
 
+public sealed record MemberUpdateInput(string DisplayName);
+
 /// <summary>Usuarios y membresías del tenant activo del administrador.</summary>
 public sealed class MembershipService(IPortalDb db, AccessService access, RoleService roles, IAuditLog audit, IEmailSender email,
     ITokenRevoker tokens, Microsoft.Extensions.Options.IOptions<AuthOptions> authOptions, Microsoft.Extensions.Options.IOptions<PortalOptions> portal, TimeProvider time)
@@ -84,16 +86,7 @@ public sealed class MembershipService(IPortalDb db, AccessService access, RoleSe
             await roles.AssignCoreAsync(actor, tenantId, membership.Id, null, role.Id, ScopeType.Tenant, "*", skipEscalationChecks: platform, cancellationToken);
         }
 
-        var token = Tokens.New();
-        db.OneTimeTokens.Add(new OneTimeToken
-        {
-            Purpose = OneTimeTokenPurpose.Invitation, TokenHash = Tokens.Hash(token), UserId = user.Id, TenantId = tenantId, Email = normalized,
-            CreatedAt = now, ExpiresAt = now.AddDays(authOptions.Value.InvitationDays)
-        });
-        await db.SaveChangesAsync(cancellationToken);
-        var link = $"{portal.Value.PublicOrigin.TrimEnd('/')}/invitacion#token={token}";
-        await email.SendAsync(new EmailMessage(normalized, $"Te invitaron a {tenant.Name} en Studio Portal",
-            $"Recibiste una invitación para unirte a {tenant.Name}. El enlace vence en {authOptions.Value.InvitationDays} días y sirve una sola vez:\n\n{link}"), cancellationToken);
+        await SendInvitationAsync(tenant, user, cancellationToken);
         await audit.WriteAsync(new AuditRecord(AuditActions.InvitationCreated, AuditOutcome.Success, tenantId, actor.UserId, actor.Label,
             ResourceType: "membership", ResourceId: membership.Id.ToString(), Details: new Dictionary<string, object?> { ["email"] = normalized, ["roles"] = input.RoleKeys }), cancellationToken);
         return new InvitationResult(membership.Id, user.Id, true);
@@ -125,5 +118,77 @@ public sealed class MembershipService(IPortalDb db, AccessService access, RoleSe
             .SingleOrDefaultAsync(cancellationToken) ?? throw AppException.NotFound();
         await db.LoginThrottles.Where(x => x.Key == "acct:" + user.Email).ExecuteDeleteAsync(cancellationToken);
         await audit.WriteAsync(new AuditRecord(AuditActions.AccountUnlocked, AuditOutcome.Success, tenantId, actor.UserId, actor.Label, ResourceType: "user", ResourceId: userId.ToString()), cancellationToken);
+    }
+
+    /// <summary>Corrige el nombre visible. Solo si la persona pertenece únicamente a esta organización (evita afectar otros tenants).</summary>
+    public async Task UpdateAsync(Actor actor, Guid membershipId, MemberUpdateInput input, CancellationToken cancellationToken)
+    {
+        var tenantId = actor.RequireTenant();
+        await access.EnsureAsync(actor.UserId, tenantId, Permissions.UsersManage, audit, cancellationToken);
+        var membership = await db.Memberships.Include(x => x.User).SingleOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
+            ?? throw AppException.NotFound();
+        var name = (input.DisplayName ?? "").Trim();
+        if (name.Length is < 2 or > 120) throw AppException.Validation("El nombre debe tener entre 2 y 120 caracteres.");
+        if (await db.Memberships.AnyAsync(x => x.UserId == membership.UserId && x.TenantId != tenantId, cancellationToken))
+            throw AppException.Conflict("USER_SHARED", "La persona pertenece a otras organizaciones: solo ella puede cambiar su nombre desde su perfil.");
+        var previous = membership.User!.DisplayName;
+        membership.User.DisplayName = name;
+        membership.User.UpdatedAt = time.GetUtcNow();
+        await db.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(new AuditRecord(AuditActions.MembershipChanged, AuditOutcome.Success, tenantId, actor.UserId, actor.Label, ResourceType: "user",
+            ResourceId: membership.UserId.ToString(), Details: new Dictionary<string, object?> { ["change"] = "display-name", ["previous"] = previous, ["current"] = name }), cancellationToken);
+    }
+
+    /// <summary>Retira a la persona de la organización: borra su membresía, sus asignaciones y su pertenencia a grupos, y revoca sus tokens.</summary>
+    public async Task RemoveAsync(Actor actor, Guid membershipId, CancellationToken cancellationToken)
+    {
+        var tenantId = actor.RequireTenant();
+        await access.EnsureAsync(actor.UserId, tenantId, Permissions.UsersManage, audit, cancellationToken);
+        var membership = await db.Memberships.Include(x => x.User).SingleOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)
+            ?? throw AppException.NotFound();
+        if (membership.UserId == actor.UserId) throw AppException.Forbidden("No puedes retirarte a ti mismo de la organización.");
+        var email = membership.User!.Email;
+        await roles.GuardAdministrableAsync(tenantId, async () =>
+        {
+            db.RoleAssignments.RemoveRange(await db.RoleAssignments.Where(x => x.TenantId == tenantId && x.MembershipId == membershipId).ToListAsync(cancellationToken));
+            db.GroupMembers.RemoveRange(await db.GroupMembers.Where(x => x.TenantId == tenantId && x.MembershipId == membershipId).ToListAsync(cancellationToken));
+            db.Memberships.Remove(membership);
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
+        await db.OneTimeTokens.Where(x => x.UserId == membership.UserId && x.TenantId == tenantId && x.Purpose == OneTimeTokenPurpose.Invitation && x.ConsumedAt == null)
+            .ExecuteDeleteAsync(cancellationToken);
+        await tokens.RevokeUserTokensAsync(membership.UserId, cancellationToken);
+        await audit.WriteAsync(new AuditRecord(AuditActions.MembershipChanged, AuditOutcome.Success, tenantId, actor.UserId, actor.Label, ResourceType: "membership",
+            ResourceId: membershipId.ToString(), Details: new Dictionary<string, object?> { ["change"] = "removed", ["email"] = email }), cancellationToken);
+    }
+
+    /// <summary>Emite un enlace nuevo para una invitación pendiente; los anteriores dejan de servir.</summary>
+    public async Task ResendInvitationAsync(Actor actor, Guid membershipId, CancellationToken cancellationToken)
+    {
+        var tenantId = actor.RequireTenant();
+        await access.EnsureAsync(actor.UserId, tenantId, Permissions.UsersManage, audit, cancellationToken);
+        var membership = await db.Memberships.Include(x => x.User).Include(x => x.Tenant)
+            .SingleOrDefaultAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken) ?? throw AppException.NotFound();
+        if (membership.Status != MembershipStatus.Invited) throw AppException.Conflict("NOT_INVITED", "La persona ya aceptó la invitación.");
+        await db.OneTimeTokens.Where(x => x.UserId == membership.UserId && x.TenantId == tenantId && x.Purpose == OneTimeTokenPurpose.Invitation && x.ConsumedAt == null)
+            .ExecuteDeleteAsync(cancellationToken);
+        await SendInvitationAsync(membership.Tenant!, membership.User!, cancellationToken);
+        await audit.WriteAsync(new AuditRecord(AuditActions.InvitationCreated, AuditOutcome.Success, tenantId, actor.UserId, actor.Label,
+            ResourceType: "membership", ResourceId: membershipId.ToString(), Details: new Dictionary<string, object?> { ["email"] = membership.User!.Email, ["resent"] = true }), cancellationToken);
+    }
+
+    private async Task SendInvitationAsync(Tenant tenant, PortalUser user, CancellationToken cancellationToken)
+    {
+        var now = time.GetUtcNow();
+        var token = Tokens.New();
+        db.OneTimeTokens.Add(new OneTimeToken
+        {
+            Purpose = OneTimeTokenPurpose.Invitation, TokenHash = Tokens.Hash(token), UserId = user.Id, TenantId = tenant.Id, Email = user.Email,
+            CreatedAt = now, ExpiresAt = now.AddDays(authOptions.Value.InvitationDays)
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        var link = $"{portal.Value.PublicOrigin.TrimEnd('/')}/invitacion#token={token}";
+        await email.SendAsync(new EmailMessage(user.Email, $"Te invitaron a {tenant.Name} en Studio Portal",
+            $"Recibiste una invitación para unirte a {tenant.Name}. El enlace vence en {authOptions.Value.InvitationDays} días y sirve una sola vez:\n\n{link}"), cancellationToken);
     }
 }

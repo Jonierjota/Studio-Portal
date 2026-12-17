@@ -27,6 +27,27 @@ public static class AdminEndpoints
             await s.SetStatusAsync(http.Actor(), id, status, ct);
             return Results.NoContent();
         });
+        admin.MapPut("/members/{id:guid}", async (Guid id, MemberUpdateInput input, HttpContext http, MembershipService s, CancellationToken ct) =>
+        {
+            await s.UpdateAsync(http.Actor(), id, input, ct);
+            return Results.NoContent();
+        });
+        admin.MapDelete("/members/{id:guid}", async (Guid id, HttpContext http, AuthService auth, MembershipService s, CancellationToken ct) =>
+        {
+            await auth.EnsureRecentAuthenticationAsync(http.Session(), ct);
+            await s.RemoveAsync(http.Actor(), id, ct);
+            return Results.NoContent();
+        });
+        admin.MapPost("/members/{id:guid}/invitation", async (Guid id, HttpContext http, MembershipService s, CancellationToken ct) =>
+        {
+            await s.ResendInvitationAsync(http.Actor(), id, ct);
+            return Results.NoContent();
+        });
+        admin.MapPut("/members/{id:guid}/roles", async (Guid id, MemberRolesInput input, HttpContext http, RoleService s, CancellationToken ct) =>
+        {
+            await s.SetMemberRolesAsync(http.Actor(), id, input, ct);
+            return Results.NoContent();
+        });
         admin.MapPost("/users/{id:guid}/unlock", async (Guid id, HttpContext http, MembershipService s, CancellationToken ct) =>
         {
             await s.UnlockAsync(http.Actor(), id, ct);
@@ -37,6 +58,11 @@ public static class AdminEndpoints
         admin.MapGet("/permissions", async (HttpContext http, RoleService s, CancellationToken ct) => Results.Ok(await s.PermissionCatalogAsync(http.Actor(), ct)));
         admin.MapPost("/roles", async (RoleInput input, HttpContext http, RoleService s, CancellationToken ct) => Results.Ok(await s.SaveAsync(http.Actor(), null, input, ct)));
         admin.MapPut("/roles/{id:guid}", async (Guid id, RoleInput input, HttpContext http, RoleService s, CancellationToken ct) => Results.Ok(await s.SaveAsync(http.Actor(), id, input, ct)));
+        admin.MapDelete("/roles/{id:guid}", async (Guid id, HttpContext http, RoleService s, CancellationToken ct) =>
+        {
+            await s.DeleteAsync(http.Actor(), id, ct);
+            return Results.NoContent();
+        });
         admin.MapPost("/assignments", async (AssignInput input, HttpContext http, RoleService s, CancellationToken ct) => Results.Ok(new { id = await s.AssignAsync(http.Actor(), input, ct) }));
         admin.MapDelete("/assignments/{id:guid}", async (Guid id, HttpContext http, RoleService s, CancellationToken ct) =>
         {
@@ -46,6 +72,11 @@ public static class AdminEndpoints
         admin.MapGet("/groups", async (HttpContext http, RoleService s, CancellationToken ct) => Results.Ok(await s.ListGroupsAsync(http.Actor(), ct)));
         admin.MapPost("/groups", async (GroupRequest r, HttpContext http, RoleService s, CancellationToken ct) => Results.Ok(new { id = await s.SaveGroupAsync(http.Actor(), null, r.Key, r.Name, r.ExternalGroupId, r.MembershipIds, ct) }));
         admin.MapPut("/groups/{id:guid}", async (Guid id, GroupRequest r, HttpContext http, RoleService s, CancellationToken ct) => Results.Ok(new { id = await s.SaveGroupAsync(http.Actor(), id, r.Key, r.Name, r.ExternalGroupId, r.MembershipIds, ct) }));
+        admin.MapDelete("/groups/{id:guid}", async (Guid id, HttpContext http, RoleService s, CancellationToken ct) =>
+        {
+            await s.DeleteGroupAsync(http.Actor(), id, ct);
+            return Results.NoContent();
+        });
         admin.MapGet("/access/{userId:guid}", async (Guid userId, string? permission, string? environment, string? application, string? project, string? resource,
             HttpContext http, RoleService s, CancellationToken ct) =>
             Results.Ok(await s.EffectiveAccessAsync(http.Actor(), userId, permission, new AccessScope(environment, application, project, resource), ct)));

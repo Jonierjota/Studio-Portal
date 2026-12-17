@@ -12,7 +12,9 @@ public sealed record PermissionDto(string Code, string Name, string? ProductKey,
 
 public sealed record AssignInput(Guid? MembershipId, Guid? GroupId, Guid RoleId, ScopeType ScopeType, string? ScopeKey);
 
-public sealed record GroupDto(Guid Id, string Key, string Name, string? ExternalGroupId, IReadOnlyList<Guid> MembershipIds);
+public sealed record GroupDto(Guid Id, string Key, string Name, string? ExternalGroupId, IReadOnlyList<Guid> MembershipIds, IReadOnlyList<AssignmentDto> Assignments);
+
+public sealed record MemberRolesInput(Guid[] RoleIds);
 
 public sealed record EffectiveAccessDto(Guid UserId, string Email, IReadOnlyList<EffectiveGrant> Grants, AccessDecision? Check);
 
@@ -159,7 +161,77 @@ public sealed class RoleService(IPortalDb db, AccessService access, IAuditLog au
         return new EffectiveAccessDto(userId, user.Email, grants, check);
     }
 
+    /// <summary>
+    /// Define los roles directos de alcance organización de una membresía (como el diálogo "Roles" de SAC). Conserva las asignaciones
+    /// con alcance acotado y las heredadas de grupos. Aplica las mismas reglas que asignar y retirar uno a uno, en una sola transacción.
+    /// </summary>
+    public async Task SetMemberRolesAsync(Actor actor, Guid membershipId, MemberRolesInput input, CancellationToken cancellationToken)
+    {
+        var tenantId = actor.RequireTenant();
+        await access.EnsureAsync(actor.UserId, tenantId, Permissions.RolesManage, audit, cancellationToken);
+        if (!await db.Memberships.AnyAsync(x => x.Id == membershipId && x.TenantId == tenantId, cancellationToken)) throw AppException.NotFound();
+        if (await AffectsActorAsync(actor, tenantId, membershipId, null, cancellationToken)) throw AppException.Forbidden("No puedes cambiar tus propias asignaciones.");
+        var wanted = (input.RoleIds ?? []).Distinct().ToList();
+        var roles = await db.Roles.AsNoTracking().Include(x => x.Permissions).Where(x => x.TenantId == tenantId && wanted.Contains(x.Id)).ToListAsync(cancellationToken);
+        if (roles.Count != wanted.Count) throw AppException.Validation("Uno o más roles no existen en la organización.");
+        var current = await db.RoleAssignments.Where(x => x.TenantId == tenantId && x.MembershipId == membershipId && x.ScopeType == ScopeType.Tenant).ToListAsync(cancellationToken);
+        var toAdd = roles.Where(r => current.All(a => a.RoleId != r.Id)).ToList();
+        var toRemove = current.Where(a => !wanted.Contains(a.RoleId)).ToList();
+        if (toAdd.Any(r => !r.IsActive)) throw AppException.Validation("No puedes asignar un rol inactivo.");
+        await EnsureCanGrantAsync(actor, tenantId, toAdd.SelectMany(r => r.Permissions.Select(p => p.PermissionCode)).Distinct(), cancellationToken);
+        if (toAdd.Count == 0 && toRemove.Count == 0) return;
+
+        var now = time.GetUtcNow();
+        await GuardAdministrableAsync(tenantId, async () =>
+        {
+            db.RoleAssignments.RemoveRange(toRemove);
+            foreach (var role in toAdd)
+                db.RoleAssignments.Add(new RoleAssignment { TenantId = tenantId, RoleId = role.Id, MembershipId = membershipId, ScopeType = ScopeType.Tenant, ScopeKey = "*", CreatedAt = now, CreatedBy = actor.Label });
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
+        var keys = await db.Roles.AsNoTracking().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.Id, x => x.Key, cancellationToken);
+        await audit.WriteAsync(new AuditRecord(AuditActions.AssignmentChanged, AuditOutcome.Success, tenantId, actor.UserId, actor.Label, ResourceType: "membership",
+            ResourceId: membershipId.ToString(), Details: new Dictionary<string, object?>
+            {
+                ["added"] = toAdd.Select(r => r.Key).ToList(), ["removed"] = toRemove.Select(a => keys.GetValueOrDefault(a.RoleId, a.RoleId.ToString())).ToList(), ["scope"] = "Tenant:*"
+            }), cancellationToken);
+    }
+
+    /// <summary>Elimina un rol sin asignaciones. Los roles en uso se desactivan o se retiran primero de las personas y grupos.</summary>
+    public async Task DeleteAsync(Actor actor, Guid roleId, CancellationToken cancellationToken)
+    {
+        var tenantId = actor.RequireTenant();
+        await access.EnsureAsync(actor.UserId, tenantId, Permissions.RolesManage, audit, cancellationToken);
+        var role = await db.Roles.Include(x => x.Permissions).SingleOrDefaultAsync(x => x.Id == roleId && x.TenantId == tenantId, cancellationToken) ?? throw AppException.NotFound();
+        var assignments = await db.RoleAssignments.CountAsync(x => x.TenantId == tenantId && x.RoleId == roleId, cancellationToken);
+        if (assignments > 0) throw AppException.Conflict("ROLE_IN_USE", $"El rol tiene {assignments} asignaciones. Retíralas o desactiva el rol.");
+        db.RolePermissions.RemoveRange(role.Permissions);
+        db.Roles.Remove(role);
+        await db.SaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(new AuditRecord(AuditActions.RoleChanged, AuditOutcome.Success, tenantId, actor.UserId, actor.Label, ResourceType: "role", ResourceId: role.Key,
+            Details: new Dictionary<string, object?> { ["change"] = "deleted" }), cancellationToken);
+    }
+
     // ---------- Grupos ----------
+
+    /// <summary>Elimina un grupo; sus asignaciones de rol desaparecen con él (siempre que el tenant conserve un administrador).</summary>
+    public async Task DeleteGroupAsync(Actor actor, Guid groupId, CancellationToken cancellationToken)
+    {
+        var tenantId = actor.RequireTenant();
+        await access.EnsureAsync(actor.UserId, tenantId, Permissions.RolesManage, audit, cancellationToken);
+        var group = await db.Groups.SingleOrDefaultAsync(x => x.Id == groupId && x.TenantId == tenantId, cancellationToken) ?? throw AppException.NotFound();
+        if (await AffectsActorAsync(actor, tenantId, null, groupId, cancellationToken) && await db.RoleAssignments.AnyAsync(x => x.GroupId == groupId, cancellationToken))
+            throw AppException.Forbidden("No puedes eliminar un grupo con roles al que perteneces.");
+        await GuardAdministrableAsync(tenantId, async () =>
+        {
+            db.RoleAssignments.RemoveRange(await db.RoleAssignments.Where(x => x.TenantId == tenantId && x.GroupId == groupId).ToListAsync(cancellationToken));
+            db.GroupMembers.RemoveRange(await db.GroupMembers.Where(x => x.TenantId == tenantId && x.GroupId == groupId).ToListAsync(cancellationToken));
+            db.Groups.Remove(group);
+            await db.SaveChangesAsync(cancellationToken);
+        }, cancellationToken);
+        await audit.WriteAsync(new AuditRecord(AuditActions.RoleChanged, AuditOutcome.Success, tenantId, actor.UserId, actor.Label, ResourceType: "group", ResourceId: group.Key,
+            Details: new Dictionary<string, object?> { ["change"] = "deleted" }), cancellationToken);
+    }
 
     public async Task<IReadOnlyList<GroupDto>> ListGroupsAsync(Actor actor, CancellationToken cancellationToken)
     {
@@ -167,7 +239,12 @@ public sealed class RoleService(IPortalDb db, AccessService access, IAuditLog au
         await EnsureAnyAsync(actor, tenantId, cancellationToken, Permissions.RolesManage, Permissions.UsersManage);
         var groups = await db.Groups.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Name).ToListAsync(cancellationToken);
         var members = await db.GroupMembers.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync(cancellationToken);
-        return groups.Select(g => new GroupDto(g.Id, g.Key, g.Name, g.ExternalGroupId, members.Where(m => m.GroupId == g.Id).Select(m => m.MembershipId).ToList())).ToList();
+        var assignments = await (from a in db.RoleAssignments.AsNoTracking()
+                                 join r in db.Roles.AsNoTracking() on a.RoleId equals r.Id
+                                 where a.TenantId == tenantId && a.GroupId != null
+                                 select new { a, r.Key, r.Name }).ToListAsync(cancellationToken);
+        return groups.Select(g => new GroupDto(g.Id, g.Key, g.Name, g.ExternalGroupId, members.Where(m => m.GroupId == g.Id).Select(m => m.MembershipId).ToList(),
+            assignments.Where(x => x.a.GroupId == g.Id).Select(x => new AssignmentDto(x.a.Id, x.a.RoleId, x.Key, x.Name, x.a.ScopeType.ToString(), x.a.ScopeKey, g.Name)).ToList())).ToList();
     }
 
     public async Task<Guid> SaveGroupAsync(Actor actor, Guid? groupId, string key, string name, string? externalGroupId, Guid[] membershipIds, CancellationToken cancellationToken)
@@ -180,6 +257,7 @@ public sealed class RoleService(IPortalDb db, AccessService access, IAuditLog au
             var normalized = Tenant.NormalizeKey(key ?? "");
             if (!Tenant.IsValidKey(normalized)) throw AppException.Validation("Clave de grupo no válida.");
             if (await db.Groups.AnyAsync(x => x.TenantId == tenantId && x.Key == normalized, cancellationToken)) throw AppException.Conflict("GROUP_KEY_TAKEN", "Ya existe un grupo con esa clave.");
+            if (string.IsNullOrWhiteSpace(name)) throw AppException.Validation("El nombre del grupo es obligatorio.");
             group = new Group { TenantId = tenantId, Key = normalized, Name = name.Trim() };
             db.Groups.Add(group);
         }
