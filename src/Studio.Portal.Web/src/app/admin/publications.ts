@@ -8,6 +8,7 @@ interface Publication { id: string; environment: string; applicationKey: string;
 
 /** Los productos registran publicaciones por API; aquí el tenant las revisa, retira o revierte. */
 @Component({
+  host: { class: 'admin-page' },
   imports: [DatePipe],
   template: `
     <h1>Publicaciones</h1>
@@ -25,12 +26,12 @@ interface Publication { id: string; environment: string; applicationKey: string;
               <td>{{ p.currentVersion }}<div class="muted">{{ (p.updatedAt ?? p.createdAt) | date: 'short' }}</div></td>
               <td><code class="inline">{{ p.requiredPermission }}</code></td>
               <td><span class="badge" [class.off]="p.status !== 'Active'">{{ p.status === 'Active' ? 'Activa' : 'Retirada' }}</span></td>
-              <td class="stack">
-                @if (p.status === 'Active') { <button class="btn link" type="button" (click)="retire(p)">Retirar</button> }
-                @for (v of p.versions; track v) { @if (v !== p.currentVersion) { <button class="btn link" type="button" (click)="rollback(p, v)">Volver a {{ v }}</button> } }
-              </td>
+              <td><div class="actions">
+                @if (p.status === 'Active') { <button class="btn danger-outline sm" type="button" (click)="retire(p)"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Retirar</button> }
+                @for (v of p.versions; track v) { @if (v !== p.currentVersion) { <button class="btn secondary sm" type="button" (click)="rollback(p, v)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Volver a {{ v }}</button> } }
+              </div></td>
             </tr>
-          } @empty { <tr><td colspan="7" class="muted">Aún no hay publicaciones.</td></tr> }
+          } @empty { <tr><td colspan="7" class="empty">Aún no hay publicaciones.</td></tr> }
         </tbody>
       </table>
     </div>

@@ -48,6 +48,7 @@ public sealed class PortalFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("Portal:Workflow:Mode", "Simulator");
         builder.UseSetting("Portal:RateLimit:AuthPerMinute", "10000");
         builder.UseSetting("Portal:Oidc:DevelopmentKeyDirectory", keyDirectory);
+        builder.UseSetting("Portal:AppearanceDirectory", Path.Combine(keyDirectory, "appearance"));
         builder.UseSetting("Portal:Email:Mode", "Pickup");
         builder.UseSetting("Portal:BreachedPasswords:UsePwnedPasswords", "false");
         builder.ConfigureServices(services =>

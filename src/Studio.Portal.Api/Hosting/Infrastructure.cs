@@ -39,9 +39,9 @@ public sealed class AppExceptionHandler(ILogger<AppExceptionHandler> logger) : I
 }
 
 /// <summary>Cabeceras de seguridad comunes (CSP estricta, sin marcos, sin sniffing) y no-store para la API.</summary>
-public sealed class SecurityHeadersMiddleware(RequestDelegate next, IWebHostEnvironment environment)
+public sealed class SecurityHeadersMiddleware(RequestDelegate next, IWebHostEnvironment environment, AppearanceStore appearance)
 {
-    public Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(HttpContext context)
     {
         var headers = context.Response.Headers;
         headers["X-Content-Type-Options"] = "nosniff";
@@ -49,15 +49,27 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, IWebHostEnvi
         headers["Referrer-Policy"] = "no-referrer";
         headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
         headers["Cross-Origin-Opener-Policy"] = "same-origin";
+        var path = context.Request.Path;
+        var externalSources = "";
+        if (!path.StartsWithSegments("/api") && !path.StartsWithSegments("/connect") &&
+            (Path.GetExtension(path.Value) is "" or ".html" or null) &&
+            !string.Equals(context.Request.Query["tema"], "base", StringComparison.Ordinal))
+        {
+            var styles = await appearance.ReadAsync(context.RequestAborted);
+            var origins = styles.Files.Where(file => file.Url is not null)
+                .Select(file => new Uri(file.Url!).GetLeftPart(UriPartial.Authority))
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            externalSources = string.Concat(origins.Select(origin => " " + origin));
+        }
         headers["Content-Security-Policy"] =
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; " +
+            $"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'{externalSources}; img-src 'self' data:; font-src 'self'{externalSources}; connect-src 'self'; " +
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https:; object-src 'none'" + (environment.IsDevelopment() ? "" : "; upgrade-insecure-requests");
         if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/connect"))
         {
             headers.CacheControl = "no-store";
             headers.Pragma = "no-cache";
         }
-        return next(context);
+        await next(context);
     }
 }
 

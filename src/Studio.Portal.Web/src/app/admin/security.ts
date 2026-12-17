@@ -25,6 +25,7 @@ export const booleanFields: [keyof PolicySettings, string][] = [
 
 /** Centro de seguridad del tenant: política versionada (solo puede reforzar la base) y proveedores de identidad. */
 @Component({
+  host: { class: 'admin-page' },
   imports: [FormsModule, DatePipe],
   template: `
     <h1>Centro de seguridad</h1>
@@ -40,9 +41,13 @@ export const booleanFields: [keyof PolicySettings, string][] = [
               <span class="muted">Base: {{ view()?.baseline?.[f[0]] }}</span></label>
           }
         </div>
-        @for (f of booleans; track f[0]) { <label class="check"><input type="checkbox" [name]="f[0]" [(ngModel)]="d[f[0]]" /> {{ f[1] }}</label> }
+        <div class="grid admin-policy-options">
+          @for (f of booleans; track f[0]) {
+            <label class="check"><input type="checkbox" [name]="f[0]" [(ngModel)]="d[f[0]]" /> {{ f[1] }}</label>
+          }
+        </div>
         <label>Motivo del cambio <input name="reason" required minlength="5" [(ngModel)]="reason" /></label>
-        <div><button class="btn" type="submit">Guardar nueva versión</button></div>
+        <div><button class="btn" type="submit"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar nueva versión</button></div>
       </form>
     }
     <section class="card mt">
@@ -51,7 +56,7 @@ export const booleanFields: [keyof PolicySettings, string][] = [
         <thead><tr><th>Versión</th><th>Fecha</th><th>Autor</th><th>Motivo</th><th></th></tr></thead>
         <tbody>@for (h of history(); track h.version) {
           <tr><td>v{{ h.version }}</td><td>{{ h.createdAt | date: 'short' }}</td><td>{{ h.createdBy }}</td><td>{{ h.reason }}</td>
-            <td><button class="btn link" type="button" (click)="restore(h.version)">Restaurar</button></td></tr>
+            <td><button class="btn secondary sm" type="button" (click)="restore(h.version)"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Restaurar</button></td></tr>
         }</tbody>
       </table></div>
     </section>
@@ -62,11 +67,11 @@ export const booleanFields: [keyof PolicySettings, string][] = [
         <thead><tr><th>Proveedor</th><th>Tipo</th><th>Estado</th><th>Aprovisionamiento</th><th></th></tr></thead>
         <tbody>@for (p of providers(); track p.id) {
           <tr><td>{{ p.displayName }} <span class="muted">{{ p.key }}</span> @if (p.enforced) { <span class="badge">Exigido</span> }</td><td>{{ p.kind }}</td><td>{{ p.status }}</td><td>{{ p.provisioning }}</td>
-            <td class="stack">
-              <button class="btn link" type="button" (click)="providerAction(p, 'test')">Probar</button>
-              @if (p.status === 'Tested') { <button class="btn link" type="button" (click)="providerAction(p, 'activate')">Activar</button> }
-              @if (p.status === 'Active') { <button class="btn link" type="button" (click)="providerAction(p, 'disable')">Desactivar</button> }
-            </td></tr>
+            <td><div class="actions">
+              <button class="btn secondary sm" type="button" (click)="providerAction(p, 'test')"><i class="fa-solid fa-flask" aria-hidden="true"></i> Probar</button>
+              @if (p.status === 'Tested') { <button class="btn secondary sm" type="button" (click)="providerAction(p, 'activate')"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Activar</button> }
+              @if (p.status === 'Active') { <button class="btn danger-outline sm" type="button" (click)="providerAction(p, 'disable')"><i class="fa-solid fa-power-off" aria-hidden="true"></i> Desactivar</button> }
+            </div></td></tr>
         } @empty { <tr><td colspan="5" class="muted">Sin proveedores configurados.</td></tr> }</tbody>
       </table></div>
     </section>

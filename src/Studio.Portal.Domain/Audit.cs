@@ -57,6 +57,7 @@ public static class AuditActions
     public const string PublicationRegistered = "publication.registered";
     public const string PublicationRetired = "publication.retired";
     public const string PublicationRolledBack = "publication.rolled_back";
+    public const string AppearanceChanged = "platform.appearance.changed";
     public const string CatalogChanged = "catalog.changed";
     public const string AccessDenied = "access.denied";
     public const string BootstrapCompleted = "platform.bootstrap.completed";

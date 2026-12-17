@@ -18,6 +18,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IRequestInfo, HttpRequestInfo>();
 builder.Services.AddPortalCore(builder.Configuration, builder.Environment);
 builder.Services.AddProblemDetails();
+builder.Services.AddSingleton<AppearanceStore>();
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
 builder.Services.AddOpenApi(options => options.AddDocumentTransformer((document, _, _) =>
 {
@@ -77,7 +78,14 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+    {
+        if (context.Context.Request.Path.StartsWithSegments("/themes"))
+            context.Context.Response.Headers.CacheControl = "no-cache";
+    }
+});
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -92,6 +100,7 @@ app.MapMeEndpoints();
 app.MapHomeEndpoints();
 app.MapAdminEndpoints();
 app.MapPlatformEndpoints();
+app.MapAppearanceEndpoints();
 app.MapPublicationApi();
 app.MapOidcEndpoints();
 // Solo con el simulador de Workflow registrado (nunca en producción).

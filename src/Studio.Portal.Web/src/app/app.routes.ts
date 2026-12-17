@@ -24,6 +24,7 @@ export const routes: Routes = [
       { path: 'admin/seguridad', canActivate: [permissionGuard((s) => s.has('portal.security.manage'))], loadComponent: () => import('./admin/security').then((m) => m.SecurityPage) },
       { path: 'admin/auditoria', canActivate: [permissionGuard((s) => s.has('portal.audit.read'))], loadComponent: () => import('./admin/audit').then((m) => m.AuditPageComponent), data: { scope: 'admin' } },
       { path: 'plataforma/organizaciones', canActivate: [permissionGuard((s) => s.isPlatformAdmin())], loadComponent: () => import('./admin/platform-tenants').then((m) => m.PlatformTenantsPage) },
+      { path: 'plataforma/apariencia', title: 'Apariencia · Studio Portal', canActivate: [permissionGuard((s) => s.platform().has('portal.platform.catalog.manage'))], loadComponent: () => import('./admin/appearance').then((m) => m.AppearancePage) },
       { path: 'plataforma/auditoria', canActivate: [permissionGuard((s) => s.isPlatformAdmin())], loadComponent: () => import('./admin/audit').then((m) => m.AuditPageComponent), data: { scope: 'platform' } },
     ],
   },

@@ -4,6 +4,7 @@ import { Api, problemMessage } from '../core/api';
 import { Reauth } from '../core/reauth';
 import { SessionStore } from '../core/session';
 import { Pager, initials, pageOf, scopeLabels } from './paging';
+import { AdminNavigation } from './admin-navigation';
 
 interface Assignment { id: string; roleId: string; roleKey: string; roleName: string; scopeType: string; scopeKey: string; groupName?: string | null; }
 interface Member {
@@ -19,15 +20,17 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
 
 /** Usuarios de la organización: alta por invitación, roles, estado y acceso efectivo (equivalente a la pestaña Usuarios de SAC). */
 @Component({
-  imports: [FormsModule, Pager],
+  host: { class: 'admin-page' },
+  imports: [FormsModule, Pager, AdminNavigation],
   template: `
     <div class="page-head">
       <div><h1>Usuarios</h1><p>Personas de la organización, sus roles y su estado. Nadie puede cambiar sus propios privilegios.</p></div>
       <div class="row">
-        <button class="btn secondary" type="button" (click)="load()">↻ Actualizar</button>
-        <button class="btn" type="button" (click)="openCreate()">+ Crear usuario</button>
+        <button class="btn secondary" type="button" (click)="load()"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Actualizar</button>
+        <button class="btn" type="button" (click)="openCreate()"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Crear usuario</button>
       </div>
     </div>
+    <app-admin-navigation />
     @if (message()) { <div class="alert ok" role="status">{{ message() }}</div> }
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
 
@@ -69,16 +72,16 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
                 <td><div class="chips">@for (g of m.groups; track g) { <span class="inherited">{{ g }}</span> } @empty { <small class="muted">—</small> }</div></td>
                 <td>
                   <div class="actions">
-                    @if (canRoles() && !isSelf(m)) { <button class="btn secondary sm" type="button" (click)="openRoles(m)">Roles</button> }
-                    <button class="btn secondary sm" type="button" (click)="openAccess(m)">Acceso</button>
-                    <button class="btn secondary sm" type="button" (click)="openEdit(m)">Editar</button>
-                    @if (isSelf(m)) { <span class="muted">Tus privilegios los cambia otro administrador.</span> }
-                    @else if (m.status === 'Active') { <button class="btn link" type="button" (click)="setStatus(m, 'Suspended')">Suspender</button> }
-                    @else if (m.status === 'Suspended') { <button class="btn link" type="button" (click)="setStatus(m, 'Active')">Activar</button> }
-                    @else { <button class="btn link" type="button" (click)="resend(m)">Reenviar invitación</button> }
-                    @if (m.locked) { <button class="btn link" type="button" (click)="unlock(m)">Desbloquear</button> }
-                    @if (!isSelf(m)) { <button class="btn link danger-text" type="button" (click)="remove(m)">Retirar</button> }
+                    @if (canRoles() && !isSelf(m)) { <button class="btn secondary sm" type="button" (click)="openRoles(m)"><i class="fa-solid fa-key" aria-hidden="true"></i> Roles</button> }
+                    <button class="btn secondary sm" type="button" (click)="openAccess(m)"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Acceso</button>
+                    <button class="btn secondary sm" type="button" (click)="openEdit(m)"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Editar</button>
+                    @if (!isSelf(m) && m.status === 'Active') { <button class="btn danger-outline sm" type="button" (click)="setStatus(m, 'Suspended')"><i class="fa-solid fa-ban" aria-hidden="true"></i> Suspender</button> }
+                    @else if (!isSelf(m) && m.status === 'Suspended') { <button class="btn secondary sm" type="button" (click)="setStatus(m, 'Active')"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Activar</button> }
+                    @else if (!isSelf(m)) { <button class="btn secondary sm" type="button" (click)="resend(m)"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i> Reenviar invitación</button> }
+                    @if (m.locked) { <button class="btn secondary sm" type="button" (click)="unlock(m)"><i class="fa-solid fa-unlock" aria-hidden="true"></i> Desbloquear</button> }
+                    @if (!isSelf(m)) { <button class="btn danger-outline sm" type="button" (click)="remove(m)"><i class="fa-solid fa-user-minus" aria-hidden="true"></i> Retirar</button> }
                   </div>
+                  @if (isSelf(m)) { <p class="muted action-note">Tus privilegios los cambia otro administrador.</p> }
                 </td>
               </tr>
             } @empty { <tr><td colspan="5" class="empty">No se encontraron usuarios.</td></tr> }
@@ -104,7 +107,7 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
               </div>
             </fieldset>
           </div>
-          <footer><button class="btn secondary" type="button" (click)="close()">Cancelar</button><button class="btn" type="submit" [disabled]="busy()">Crear y enviar invitación</button></footer>
+          <footer><button class="btn secondary" type="button" (click)="close()"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancelar</button><button class="btn" type="submit" [disabled]="busy()"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Crear y enviar invitación</button></footer>
         </form>
       </div>
     }
@@ -118,7 +121,7 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
             <label>Nombre completo <input name="name" required [(ngModel)]="form.displayName" /></label>
             <p class="muted">El correo identifica la cuenta y no se cambia aquí. Si la persona pertenece a otras organizaciones, solo ella puede cambiar su nombre.</p>
           </div>
-          <footer><button class="btn secondary" type="button" (click)="close()">Cancelar</button><button class="btn" type="submit" [disabled]="busy()">Guardar</button></footer>
+          <footer><button class="btn secondary" type="button" (click)="close()"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancelar</button><button class="btn" type="submit" [disabled]="busy()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar</button></footer>
         </form>
       </div>
     }
@@ -138,7 +141,7 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
             <fieldset class="group"><legend>Asignaciones con alcance acotado</legend>
               @for (a of scoped(m); track a.id) {
                 <div class="row">{{ a.roleName }} <span class="muted">{{ scopeLabels[a.scopeType] }}: {{ a.scopeKey }}</span>
-                  <button class="btn link" type="button" (click)="unassign(a)">Quitar</button></div>
+                  <button class="btn danger-outline sm" type="button" (click)="unassign(a)"><i class="fa-solid fa-minus" aria-hidden="true"></i> Quitar</button></div>
               } @empty { <p class="muted">Sin asignaciones acotadas.</p> }
               <form class="row mt" (ngSubmit)="assignScoped(m)">
                 <select name="srole" aria-label="Rol" [(ngModel)]="scopedForm.roleId">@for (r of activeRoles(); track r.id) { <option [value]="r.id">{{ r.name }}</option> }</select>
@@ -146,7 +149,7 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
                   <option value="Environment">Ambiente</option><option value="Application">Aplicación</option><option value="Project">Proyecto</option><option value="Resource">Recurso</option>
                 </select>
                 <input name="skey" class="grow" placeholder="Clave (p. ej. prod, vacaciones, studio-bi:ventas)" aria-label="Clave del alcance" [(ngModel)]="scopedForm.scopeKey" />
-                <button class="btn secondary" type="submit">Agregar</button>
+                <button class="btn secondary" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> Agregar</button>
               </form>
             </fieldset>
             @if (inherited(m).length) {
@@ -156,7 +159,7 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
               </fieldset>
             }
           </div>
-          <footer><button class="btn secondary" type="button" (click)="close()">Cancelar</button><button class="btn" type="button" (click)="saveRoles(m)" [disabled]="busy()">Guardar roles</button></footer>
+          <footer><button class="btn secondary" type="button" (click)="close()"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancelar</button><button class="btn" type="button" (click)="saveRoles(m)" [disabled]="busy()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar roles</button></footer>
         </div>
       </div>
     }
@@ -185,7 +188,7 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
                 </select>
                 <input name="capp" placeholder="Aplicación (opcional)" aria-label="Aplicación" [(ngModel)]="checkForm.application" />
                 <input name="cenv" placeholder="Ambiente (opcional)" aria-label="Ambiente" [(ngModel)]="checkForm.environment" />
-                <button class="btn secondary" type="submit">Comprobar</button>
+                <button class="btn secondary" type="submit"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Comprobar</button>
               </form>
               @if (a.check; as c) {
                 <div class="alert" [class.ok]="c.allowed" [class.error]="!c.allowed" role="status"><strong>{{ c.allowed ? 'Permitido' : 'Denegado' }}.</strong> {{ c.reason }}
@@ -193,12 +196,11 @@ type Dialog = 'create' | 'edit' | 'roles' | 'access' | null;
               }
             } @else { <p class="muted">Cargando…</p> }
           </div>
-          <footer><button class="btn secondary" type="button" (click)="close()">Cerrar</button></footer>
+          <footer><button class="btn secondary" type="button" (click)="close()"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Cerrar</button></footer>
         </div>
       </div>
     }
   `,
-  styles: `.danger-text { color: var(--danger); }`,
 })
 export class MembersPage {
   private readonly api = inject(Api);

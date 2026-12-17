@@ -1,0 +1,30 @@
+/* Tema de Studio Portal. Los cambios se aplican al recargar el navegador. */
+:root {
+  --navy: #222944;
+  --primary: #00569d;
+  --primary-hover: #00457e;
+  --bg: #f4f6fa;
+  --surface: #ffffff;
+  --border: #e2e5ec;
+  --text: #1d2433;
+  --muted: #596579;
+  --code-bg: #151b2e;
+  --info-bg: #e5f1fa;
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --success: #1e7b4b;
+  --success-bg: #e7f6ee;
+  --warning-bg: #fff6e0;
+  --radius: 8px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.1);
+  --font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --on-primary: #fff;
+  --focus-ring: #00569d26;
+  --surface-subtle: #f7f9fc;
+  --sidebar-text: #b7bece;
+  --sidebar-line: #3b425a;
+  --sidebar-active: #303957;
+  --sidebar-accent: #65b8f4;
+  --content-padding: clamp(16px, 2.4vw, 36px);
+  --admin-panel-padding: clamp(14px, 1.6vw, 24px);
+}

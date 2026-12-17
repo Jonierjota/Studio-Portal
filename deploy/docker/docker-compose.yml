@@ -1,0 +1,36 @@
+# Studio Portal en Docker (solo desarrollo local). Uso: docker compose -f deploy/docker/docker-compose.yml up -d --build
+name: studio-portal
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: studio_portal_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD en deploy/docker/.env}
+    ports: ["127.0.0.1:5440:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d studio_portal_dev"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+  api:
+    build: { context: ../.., dockerfile: deploy/docker/Dockerfile }
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: https://+:5443
+      ASPNETCORE_HTTPS_PORT: "5443"
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /data/certs/localhost.pfx
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${CERT_PASSWORD:?defina CERT_PASSWORD en deploy/docker/.env}
+      ConnectionStrings__Portal: Host=db;Database=studio_portal_dev;Username=postgres;Password=${POSTGRES_PASSWORD}
+      Portal__PublicOrigin: https://localhost:5443
+      Portal__AppearanceDirectory: /data/appearance
+      Portal__Email__PickupDirectory: /data/mail
+      Portal__Oidc__DevelopmentKeyDirectory: /data/keys
+    ports: ["127.0.0.1:5443:5443"]
+    volumes:
+      - "../../.portal-data:/data"
+      - "../../src/Studio.Portal.Web/public/themes:/app/wwwroot/themes:ro"
+    restart: unless-stopped
+volumes:
+  pgdata:

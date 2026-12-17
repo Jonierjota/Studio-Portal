@@ -4,6 +4,7 @@ import { Api, problemMessage } from '../core/api';
 import { Reauth } from '../core/reauth';
 import { SessionStore } from '../core/session';
 import { Pager, pageOf, scopeLabels } from './paging';
+import { AdminNavigation } from './admin-navigation';
 
 interface Role { id: string; key: string; name: string; description?: string | null; isActive: boolean; createdFromTemplate: boolean; permissions: string[]; assignments: number; }
 interface Permission { code: string; name: string; productKey?: string | null; isAdministrative: boolean; productEnabled: boolean; }
@@ -20,16 +21,18 @@ const productNames: Record<string, string> = {
 
 /** Roles, catálogo de permisos y grupos (equivalente a la pestaña Roles y permisos de SAC, más grupos con roles heredados). */
 @Component({
-  imports: [FormsModule, Pager],
+  host: { class: 'admin-page' },
+  imports: [FormsModule, Pager, AdminNavigation],
   template: `
     <div class="page-head">
       <div><h1>Roles y permisos</h1><p>Los roles agrupan permisos del catálogo. Se asignan a personas o a grupos, en toda la organización o con alcance acotado.</p></div>
       <div class="row">
-        <button class="btn secondary" type="button" (click)="load()">↻ Actualizar</button>
-        @if (tab() === 'roles') { <button class="btn" type="button" (click)="openRole(null)">+ Crear rol</button> }
-        @if (tab() === 'groups') { <button class="btn" type="button" (click)="openGroup(null)">+ Crear grupo</button> }
+        <button class="btn secondary" type="button" (click)="load()"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Actualizar</button>
+        @if (tab() === 'roles') { <button class="btn" type="button" (click)="openRole(null)"><i class="fa-solid fa-key" aria-hidden="true"></i> Crear rol</button> }
+        @if (tab() === 'groups') { <button class="btn" type="button" (click)="openGroup(null)"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Crear grupo</button> }
       </div>
     </div>
+    <app-admin-navigation />
     @if (message()) { <div class="alert ok" role="status">{{ message() }}</div> }
     @if (error()) { <div class="alert error" role="alert">{{ error() }}</div> }
 
@@ -64,9 +67,9 @@ const productNames: Record<string, string> = {
                   <td>{{ r.assignments }}</td>
                   <td><span class="badge" [class.off]="!r.isActive">{{ r.isActive ? 'Activo' : 'Inactivo' }}</span></td>
                   <td><div class="actions">
-                    <button class="btn secondary sm" type="button" (click)="openRole(r)">Editar</button>
-                    <button class="btn secondary sm" type="button" (click)="openPermissions(r)">Permisos</button>
-                    @if (r.assignments === 0) { <button class="btn link danger-text" type="button" (click)="deleteRole(r)">Eliminar</button> }
+                    <button class="btn secondary sm" type="button" (click)="openRole(r)"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Editar</button>
+                    <button class="btn secondary sm" type="button" (click)="openPermissions(r)"><i class="fa-solid fa-key" aria-hidden="true"></i> Permisos</button>
+                    @if (r.assignments === 0) { <button class="btn danger-outline sm" type="button" (click)="deleteRole(r)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Eliminar</button> }
                   </div></td>
                 </tr>
               } @empty { <tr><td colspan="6" class="empty">No se encontraron roles.</td></tr> }
@@ -118,8 +121,8 @@ const productNames: Record<string, string> = {
                   <td><div class="chips">@for (a of g.assignments; track a.id) { <span [class.scoped]="a.scopeType !== 'Tenant'">{{ a.roleName }}{{ a.scopeType !== 'Tenant' ? ' · ' + a.scopeKey : '' }}</span> } @empty { <small class="muted">Sin roles</small> }</div></td>
                   <td>{{ g.externalGroupId || '—' }}</td>
                   <td><div class="actions">
-                    <button class="btn secondary sm" type="button" (click)="openGroup(g)">Editar</button>
-                    <button class="btn link danger-text" type="button" (click)="deleteGroup(g)">Eliminar</button>
+                    <button class="btn secondary sm" type="button" (click)="openGroup(g)"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Editar</button>
+                    <button class="btn danger-outline sm" type="button" (click)="deleteGroup(g)"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Eliminar</button>
                   </div></td>
                 </tr>
               } @empty { <tr><td colspan="5" class="empty">Aún no hay grupos.</td></tr> }
@@ -140,7 +143,7 @@ const productNames: Record<string, string> = {
             <label>Descripción <textarea name="desc" rows="2" [(ngModel)]="roleForm.description"></textarea></label>
             <label class="check"><input type="checkbox" name="active" [(ngModel)]="roleForm.isActive" /> Activo (un rol inactivo no otorga permisos)</label>
           </div>
-          <footer><button class="btn secondary" type="button" (click)="close()">Cancelar</button><button class="btn" type="submit" [disabled]="busy()">Guardar</button></footer>
+          <footer><button class="btn secondary" type="button" (click)="close()"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancelar</button><button class="btn" type="submit" [disabled]="busy()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar</button></footer>
         </form>
       </div>
     }
@@ -162,7 +165,7 @@ const productNames: Record<string, string> = {
               </fieldset>
             }
           </div>
-          <footer><button class="btn secondary" type="button" (click)="close()">Cancelar</button><button class="btn" type="button" (click)="savePermissions(r)" [disabled]="busy()">Guardar permisos</button></footer>
+          <footer><button class="btn secondary" type="button" (click)="close()"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Cancelar</button><button class="btn" type="button" (click)="savePermissions(r)" [disabled]="busy()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar permisos</button></footer>
         </div>
       </div>
     }
@@ -192,7 +195,7 @@ const productNames: Record<string, string> = {
               <fieldset class="group"><legend>Roles del grupo</legend>
                 @for (a of currentGroup()?.assignments ?? []; track a.id) {
                   <div class="row">{{ a.roleName }} <span class="muted">{{ scopeLabels[a.scopeType] }}{{ a.scopeKey !== '*' ? ': ' + a.scopeKey : '' }}</span>
-                    <button class="btn link" type="button" (click)="unassign(a)">Quitar</button></div>
+                    <button class="btn danger-outline sm" type="button" (click)="unassign(a)"><i class="fa-solid fa-minus" aria-hidden="true"></i> Quitar</button></div>
                 } @empty { <p class="muted">Sin roles.</p> }
                 <form class="row mt" (ngSubmit)="assignGroup()">
                   <select name="grole" aria-label="Rol" [(ngModel)]="groupAssign.roleId">@for (r of activeRoles(); track r.id) { <option [value]="r.id">{{ r.name }}</option> }</select>
@@ -201,17 +204,16 @@ const productNames: Record<string, string> = {
                     <option value="Project">Proyecto</option><option value="Resource">Recurso</option>
                   </select>
                   @if (groupAssign.scopeType !== 'Tenant') { <input name="gskey" placeholder="Clave del alcance" aria-label="Clave del alcance" [(ngModel)]="groupAssign.scopeKey" /> }
-                  <button class="btn secondary" type="submit">Asignar rol</button>
+                  <button class="btn secondary" type="submit"><i class="fa-solid fa-key" aria-hidden="true"></i> Asignar rol</button>
                 </form>
               </fieldset>
             } @else { <p class="muted">Guarda el grupo para asignarle roles.</p> }
           </div>
-          <footer><button class="btn secondary" type="button" (click)="close()">Cerrar</button><button class="btn" type="button" (click)="saveGroup()" [disabled]="busy()">Guardar grupo</button></footer>
+          <footer><button class="btn secondary" type="button" (click)="close()"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Cerrar</button><button class="btn" type="button" (click)="saveGroup()" [disabled]="busy()"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar grupo</button></footer>
         </div>
       </div>
     }
   `,
-  styles: `.danger-text { color: var(--danger); }`,
 })
 export class RolesPage {
   private readonly api = inject(Api);
